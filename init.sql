@@ -1,0 +1,18 @@
+-- init.sql
+CREATE TABLE IF NOT EXISTS users (
+    chat_id BIGINT PRIMARY KEY, 
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS repos (
+    id SERIAL PRIMARY KEY, 
+    full_name TEXT UNIQUE NOT NULL, 
+    last_tag TEXT, 
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS subscriptions (
+    user_id BIGINT REFERENCES users(chat_id) ON DELETE CASCADE, 
+    repo_id INTEGER REFERENCES repos(id) ON DELETE CASCADE, 
+    PRIMARY KEY (user_id, repo_id)
+);

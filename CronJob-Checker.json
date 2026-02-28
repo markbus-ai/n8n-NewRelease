@@ -1,0 +1,482 @@
+{
+  "name": "Cronjob - GitHub Release Poller",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -1296,
+        208
+      ],
+      "id": "dafcd382-5b07-4d29-b9c3-f433c98e4fd1",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, full_name, last_tag FROM repos;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -1088,
+        208
+      ],
+      "id": "d80b1cc6-94c5-42d7-ad14-e32bd8328b5c",
+      "name": "DB: Get Repos",
+      "credentials": {
+        "postgres": {
+          "id": "qL0xjh23OayDrltd",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "batchSize": 1000,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -848,
+        208
+      ],
+      "id": "76536f5a-f84b-4502-b0fe-390c0fa0ae06",
+      "name": "Loop"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.github.com/repos/{{ $json.full_name }}/releases/latest",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -640,
+        208
+      ],
+      "id": "041cdefb-03dc-421d-92ca-4ba222dcd9a4",
+      "name": "GitHub API",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 200,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            },
+            {
+              "leftValue": "={{ $json.body.tag_name }}",
+              "rightValue": "={{ $('Loop').item.json.last_tag }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -448,
+        208
+      ],
+      "id": "96843a4e-a66e-433e-b606-db2063d9b4ca",
+      "name": "Is New & 200?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.body.body }}",
+              "operator": {
+                "type": "string",
+                "operation": "isNotEmpty"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -240,
+        112
+      ],
+      "id": "4767d9ba-504a-4661-a2fb-e2f3d51032fc",
+      "name": "Has Text?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"llama-3.3-70b-versatile\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"Sos un backend dev senior. Resumí esta release de GitHub en 3 bullets técnicos en español. Ignorá links y agradecimientos y no uses por nada del mundo markdown exlcusivamente usa texto plano.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": {{ JSON.stringify($json.body.body) }}\n    }\n  ],\n  \"temperature\": 0.1\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "241fa74e-fbe3-435f-9948-2cbe87436ae7",
+      "name": "Groq AI",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "AVhk07YA5MgFicIg",
+          "name": "Bearer Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b3e0e7a2-f2a1-4e4c-8a9d-b8d9c2e0b1a0",
+              "name": "summary_text",
+              "value": "={{ $json.choices[0].message.content }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        208,
+        0
+      ],
+      "id": "e6171865-d48e-4cbb-bdf5-fda755e819f5",
+      "name": "Set Summary (Groq)"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1b2c3d4-e5f6-4a5b-8c7d-e9f0a1b2c3d4",
+              "name": "summary_text",
+              "value": "El desarrollador publicó esta versión sin notas técnicas.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        0,
+        208
+      ],
+      "id": "e3c93fb3-2089-448d-a179-f781119079be",
+      "name": "Set Summary (Empty)"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT user_id FROM subscriptions WHERE repo_id = {{ $('Loop').item.json.id }};",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        400,
+        112
+      ],
+      "id": "8fb962de-bef0-4a6d-9cc3-660661ec5504",
+      "name": "DB: Get Subscribers",
+      "credentials": {
+        "postgres": {
+          "id": "qL0xjh23OayDrltd",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.user_id }}",
+        "text": "=**Nueva release en {{ $('Loop').item.json.full_name }}**\n\n**Versión:** {{ $('GitHub API').item.json.body.tag_name }}\n\n{{ $('Set Summary (Groq)').item.json.summary_text || $('Set Summary (Empty)').item.json.summary_text }}\n\n[Ver en GitHub]({{ $('GitHub API').item.json.body.html_url }})",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        608,
+        112
+      ],
+      "id": "5f404b2e-5516-46fb-9076-4690b563e15a",
+      "name": "Telegram Broadcast",
+      "webhookId": "c1a0d8bb-420b-44ca-848e-8422132bd429",
+      "credentials": {
+        "telegramApi": {
+          "id": "zhksmnphxGJpPdrp",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE repos SET last_tag = '{{ $('GitHub API').item.json.body.tag_name }}' WHERE id = {{ $('Loop').item.json.id }};",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        800,
+        112
+      ],
+      "id": "76d3e10c-9cc3-4040-9f89-5ab9a19b9a6d",
+      "name": "DB: Update Tag",
+      "credentials": {
+        "postgres": {
+          "id": "qL0xjh23OayDrltd",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1008,
+        112
+      ],
+      "id": "21892eb1-88d5-4b09-9512-470352108cb9",
+      "name": "Close Loop"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "DB: Get Repos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DB: Get Repos": {
+      "main": [
+        [
+          {
+            "node": "Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop": {
+      "main": [
+        [
+          {
+            "node": "GitHub API",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "GitHub API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GitHub API": {
+      "main": [
+        [
+          {
+            "node": "Is New & 200?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is New & 200?": {
+      "main": [
+        [
+          {
+            "node": "Has Text?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Text?": {
+      "main": [
+        [
+          {
+            "node": "Groq AI",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set Summary (Empty)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq AI": {
+      "main": [
+        [
+          {
+            "node": "Set Summary (Groq)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Summary (Groq)": {
+      "main": [
+        [
+          {
+            "node": "DB: Get Subscribers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Summary (Empty)": {
+      "main": [
+        [
+          {
+            "node": "DB: Get Subscribers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DB: Get Subscribers": {
+      "main": [
+        [
+          {
+            "node": "Telegram Broadcast",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Broadcast": {
+      "main": [
+        [
+          {
+            "node": "DB: Update Tag",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DB: Update Tag": {
+      "main": [
+        [
+          {
+            "node": "Close Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Close Loop": {
+      "main": [
+        [
+          {
+            "node": "Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "8946387b-68ad-43f4-ab8b-f9d14060a440",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "838341bc24d7c3edc4698430fe259633cccddfadc3f0efb0e9df36b92cc2ed1e"
+  },
+  "id": "ZKDcw7N6w6bqnYkH",
+  "tags": []
+}

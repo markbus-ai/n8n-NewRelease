@@ -1,0 +1,31 @@
+volumes:
+  db_storage:
+  n8n_storage:
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=1234
+      - POSTGRES_DB=postgres
+    volumes:
+      - db_storage:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "5432:5432"
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest # <-- Volvimos a la oficial
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      - NODE_ENV=development
+      - GENERIC_TIMEZONE=America/Argentina/Buenos_Aires
+      - WEBHOOK_URL=https://10af-186-143-134-137.ngrok-free.app/
+    volumes:
+      - n8n_storage:/home/node/.n8n
+    depends_on:
+      - postgres

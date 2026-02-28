@@ -1,0 +1,442 @@
+{
+  "name": "Suscripcion Completa",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1040,
+        208
+      ],
+      "id": "7a60aa01-dc01-462d-8906-cc837c9b1e0d",
+      "name": "Telegram Trigger",
+      "webhookId": "6622135e-dad9-452c-ac6c-ff5670665080",
+      "credentials": {
+        "telegramApi": {
+          "id": "zhksmnphxGJpPdrp",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = [];\nconst regex = /([a-zA-Z0-9-]{1,39})\\/([a-zA-Z0-9._-]{1,100})/;\n\nfor (const item of $input.all()) {\n    const messageData = item.json.message || {};\n    const chatId = messageData.chat?.id;\n    const msgText = messageData.text || '';\n    const match = msgText.match(regex);\n\n    const output = {\n        chat_id: chatId,\n        valid: false,\n        owner: null,\n        repo: null,\n        full_name: null\n    };\n\n    if (match) {\n        output.valid = true;\n        output.owner = match[1];\n        output.repo = match[2];\n        output.full_name = match[0];\n    } else {\n        output.error = \"Formato inválido.\";\n    }\n    results.push({ json: output });\n}\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -848,
+        208
+      ],
+      "id": "f5433c68-1681-4c0c-9f25-a0c444578036",
+      "name": "valid format owner/repo"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -640,
+        208
+      ],
+      "id": "9ec61a63-5cf4-4aaa-bd86-28d68ae3eabb",
+      "name": "is_valid"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.github.com/repos/{{ $json.owner }}/{{ $json.repo }}/releases/latest",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -448,
+        112
+      ],
+      "id": "6bd9d60e-68ef-4c42-9dda-79c5fea8ff74",
+      "name": "check repo exist",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": 200,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    },
+                    "id": "c0188f53-57bb-4069-b320-c85da539cedc"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "200 OK"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": 404,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    },
+                    "id": "12d20101-225a-45ca-8dcd-854e1749ea26"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "404 No Encontrado"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": 403,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    },
+                    "id": "0ea4472b-f738-45dd-8f18-6bc50d18a394"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "403 Rate Limit"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "27edfb47-c888-4068-890f-bcb060e60f69",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": 500,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "500 Server Error"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -32,
+        112
+      ],
+      "id": "46306ce1-9cf8-43bb-b343-a6b5ba88de2e",
+      "name": "error codes switch"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $node[\"valid format owner/repo\"].json.chat_id }}",
+        "text": "=✅ **¡Suscrito a {{ $node[\"valid format owner/repo\"].json.full_name }}!**\n\n**Última release ({{ $node[\"check repo exist\"].json.body.tag_name }}):**\n\n\nTe avisaré apenas salga algo nuevo.",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        432,
+        16
+      ],
+      "id": "62ad06d9-1d78-4fa2-899d-64e1f4b310aa",
+      "name": "Success message",
+      "webhookId": "5421c33e-0dd4-4e61-a446-b0882c47758e",
+      "credentials": {
+        "telegramApi": {
+          "id": "zhksmnphxGJpPdrp",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $node[\"valid format owner/repo\"].json.chat_id }}",
+        "text": "=Chequeé en GitHub y el repo {{ $node[\"valid format owner/repo\"].json.full_name }} no existe o no tiene ninguna release publicada. Fijate si lo escribiste bien.",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        208,
+        160
+      ],
+      "id": "a32951b6-0286-4e25-a101-571cad1b0dd3",
+      "name": "404 message",
+      "webhookId": "89155e42-a4c0-43cc-974e-57f288a81d94",
+      "credentials": {
+        "telegramApi": {
+          "id": "zhksmnphxGJpPdrp",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $node[\"valid format owner/repo\"].json.chat_id }}",
+        "text": "Quedé sin saldo de consultas (Rate Limit) porque estoy funcionando sin Token. Voy a tener que esperar un rato para procesar esto.",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        208,
+        304
+      ],
+      "id": "64a0660b-38e8-4d2b-9246-dc7fa7109494",
+      "name": "403 message",
+      "webhookId": "45491251-8248-47c6-8e1f-dc58ed13446a",
+      "credentials": {
+        "telegramApi": {
+          "id": "zhksmnphxGJpPdrp",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO users (chat_id) VALUES ({{ $node[\"valid format owner/repo\"].json.chat_id }}) ON CONFLICT (chat_id) DO NOTHING;\n\nINSERT INTO repos (full_name, last_tag) VALUES ('{{ $node[\"valid format owner/repo\"].json.full_name }}', '{{ $node[\"check repo exist\"].json.body.tag_name }}') \nON CONFLICT (full_name) DO UPDATE SET last_tag = EXCLUDED.last_tag;\n\nINSERT INTO subscriptions (user_id, repo_id) VALUES ({{ $node[\"valid format owner/repo\"].json.chat_id }}, (SELECT id FROM repos WHERE full_name = '{{ $node[\"valid format owner/repo\"].json.full_name }}')) \nON CONFLICT DO NOTHING;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        208,
+        0
+      ],
+      "id": "138a9154-938f-403c-b26b-daf37456f6cc",
+      "name": "Execute a SQL query",
+      "credentials": {
+        "postgres": {
+          "id": "qL0xjh23OayDrltd",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = [];\n\nfor (const item of $input.all()) {\n    const raw = item.json;\n    \n    // 1. atajamos todas las putas variantes de n8n juntas\n    let status = raw.StatusCode || raw.statusCode || raw.status || raw.error?.status || raw.error?.statusCode || raw.error?.StatusCode;\n    \n    // 2. fallback duro: si n8n no nos dio el status, leemos el body de github\n    if (!status) {\n        if (raw.tag_name || raw.id) {\n            status = 200; // si github mandó data de la release, anduvo joya\n        } else if (raw.message === \"Not Found\" || raw.error?.message === \"Not Found\") {\n            status = 404; // el repo no existe\n        } else {\n            status = 500; // explotó por otra cosa\n        }\n    }\n    \n    const isOk = status >= 200 && status < 300;\n\n    results.push({\n        json: {\n            success: isOk,\n            status: status,\n            data: isOk ? raw : null,\n            error_details: !isOk ? raw : null\n        }\n    });\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -240,
+        112
+      ],
+      "id": "70d6dc14-90ac-4edd-947e-b20348b247e5",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $node[\"valid format owner/repo\"].json.chat_id }}",
+        "text": "lo lamento hubo un error critico reintente nuevamente mas tarde",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        208,
+        432
+      ],
+      "id": "c92c7ad6-84ad-4708-a877-51e70ee1b0b3",
+      "name": "Send a text message",
+      "webhookId": "c603a35a-a55f-4d0a-a4d6-dd91cb7e61a3",
+      "credentials": {
+        "telegramApi": {
+          "id": "zhksmnphxGJpPdrp",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "valid format owner/repo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "valid format owner/repo": {
+      "main": [
+        [
+          {
+            "node": "is_valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "is_valid": {
+      "main": [
+        [
+          {
+            "node": "check repo exist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check repo exist": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "error codes switch": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "404 message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "403 message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query": {
+      "main": [
+        [
+          {
+            "node": "Success message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "error codes switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "73dd0472-f98c-431d-96ee-0902c32edbae",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "838341bc24d7c3edc4698430fe259633cccddfadc3f0efb0e9df36b92cc2ed1e"
+  },
+  "id": "TSl2d6OmDOVkejdX",
+  "tags": []
+}
